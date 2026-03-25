@@ -5,7 +5,9 @@ Eve can force a cryptographic downgrade to weak classical crypto through **two d
 ## 1. Protocol-Level Downgrade (strip-pqc strategy)
 
 ### Attack Mechanism
-Eve **intercepts and modifies the protocol negotiation** by removing PQC algorithm names:
+Eve **intercepts and modifies the protocol negotiation** by removing PQC algorithm names.
+
+In this repository, this path is modeled as an **educational protocol-level simulation** (not a claim that modern authenticated IKE transcripts are trivially editable in production deployments):
 - Alice offers: `aes_gcm-sha2;dh14+mlkem768`
 - Eve removes the PQC token (`mlkem768`)
 - Bob receives: `aes_gcm-sha2;dh14` (classical only)

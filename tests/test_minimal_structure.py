@@ -15,7 +15,6 @@ class TestMinimalStructure(unittest.TestCase):
             "lab/data/events.log",
             "lab/scripts/start_topology.sh",
             "lab/scripts/05_send_packets.py",
-            "lab/scripts/06_mitm_demo.sh",
             "lab/scripts/09_quantum_mitm_flow.py",
             "README.md",
         ]

@@ -139,14 +139,3 @@ ip netns exec eve tcpdump -X -A -n -v -i veth-eve-a udp port 500
 ```
 
 For full phase-by-phase command documentation, see `README.md`.
-
-## Files Modified
-
-- `lab/scripts/09_quantum_mitm_flow.py`: Refactored to use registry system
-- Core changes:
-  - Added `WeakAlgorithmConfig` class
-  - Added `WEAK_ALGORITHMS` registry dict
-  - Added `register_weak_algo()` function
-  - Refactored `demo_quantum_break()` to use registry
-  - Refactored `select_weak_algo()` for consistency
-  - Updated `main()` to use `algo_config.decrypt_fn()` instead of hardcoded logic

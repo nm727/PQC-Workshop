@@ -13,5 +13,11 @@ TOPOLOGY_MODE=mitm bash lab/scripts/start_topology.sh > /dev/null 2>&1
 ) &
 
 echo "=== Starting tcpdump ==="
-timeout 2 ip netns exec eve tcpdump -X -A -n -i veth-eve-a udp port 500 2>&1 || true
+cap_out=$(timeout 2 ip netns exec eve tcpdump -X -n -i veth-eve-a udp port 500 2>&1 || true)
+echo "$cap_out"
+if echo "$cap_out" | grep -q "mutually exclusive"; then
+  echo "[FAIL] tcpdump flag conflict detected"
+  exit 1
+fi
+echo "$cap_out" | grep -Eq "CT:100,109,100,100,103|0x0010|0x0020"
 echo "=== tcpdump finished ==="

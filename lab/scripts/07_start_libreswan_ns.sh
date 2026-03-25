@@ -35,13 +35,16 @@ for ns in "$ALICE_NS" "$BOB_NS"; do
   fi
   ip netns exec "$ns" sh -lc "sed -i 's/\r$//' '${NS_CONF}' '${NS_SECRETS}'"
 
+  # Record configured PPK policy as runtime evidence when present.
+  ip netns exec "$ns" sh -lc "grep -Eqi '^[[:space:]]*ppk=' '${NS_CONF}' && grep -Ei '^[[:space:]]*ppk=' '${NS_CONF}' > /tmp/ipsec_runtime_mode_${ns}.txt || true"
+
   # Probe whether this packaged Libreswan build accepts MLKEM tokens.
   # If unsupported, downgrade runtime config to classical dh14 to keep daemon bring-up functional.
   if ! ip netns exec "$ns" sh -lc "ipsec auto --showonly --config '${NS_CONF}' --add pqc-tunnel >/tmp/ipsec_probe_${ns}.txt 2>&1"; then
     if ip netns exec "$ns" sh -lc "grep -qi 'mlkem\\|not recognized' /tmp/ipsec_probe_${ns}.txt"; then
       log "$ns" "MLKEM token unsupported by installed Libreswan package; applying runtime fallback to dh14"
       ip netns exec "$ns" sh -lc "sed -i 's/+mlkem768//g; s/+kyber[0-9]\+//g' '${NS_CONF}'"
-      ip netns exec "$ns" sh -lc "echo 'classical-fallback: mlkem unsupported by package' > /tmp/ipsec_runtime_mode_${ns}.txt"
+      ip netns exec "$ns" sh -lc "echo 'classical-fallback: mlkem unsupported by package' >> /tmp/ipsec_runtime_mode_${ns}.txt"
     fi
   fi
 
@@ -69,8 +72,9 @@ for ns in "$ALICE_NS" "$BOB_NS"; do
   # If add failed due unsupported MLKEM token, fallback config and retry add.
   if ip netns exec "$ns" sh -lc "grep -qi 'mlkem\\|not recognized' /tmp/ipsec_add_${ns}.txt"; then
     log "$ns" "MLKEM token rejected by parser during add; falling back runtime config to dh14 and retrying"
+    ip netns exec "$ns" sh -lc "cp /tmp/ipsec_add_${ns}.txt /tmp/ipsec_add_first_${ns}.txt 2>/dev/null || true"
     ip netns exec "$ns" sh -lc "sed -i 's/+mlkem768//g; s/+kyber[0-9]\+//g' '${NS_CONF}'"
-    ip netns exec "$ns" sh -lc "echo 'classical-fallback: mlkem unsupported by package parser' > /tmp/ipsec_runtime_mode_${ns}.txt"
+    ip netns exec "$ns" sh -lc "echo 'classical-fallback: mlkem unsupported by package parser' >> /tmp/ipsec_runtime_mode_${ns}.txt"
     ip netns exec "$ns" sh -lc "ipsec auto --config '${NS_CONF}' --ctlsocket '${NS_CTL}' --add pqc-tunnel >/tmp/ipsec_add_${ns}.txt 2>&1 || true"
   fi
   ip netns exec "$ns" sh -lc "ipsec auto --ctlsocket '${NS_CTL}' --status > /tmp/ipsec_status_${ns}.txt 2>&1 || true"

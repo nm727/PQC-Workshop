@@ -9,6 +9,21 @@ This lab demonstrates a full 5-phase flow:
 5. Decryption summary
 
 The runtime output is already phase-labeled (`[VIEW] PHASE x/5 ...`).
+---
+
+## Current architecture (post-modularization)
+
+- Orchestration: `lab/scripts/09_quantum_mitm_flow.py`
+- Logging + file output: `lab/lib/logging.py`
+- Network namespace / tcpdump / packet send: `lab/lib/network.py`
+- Weak crypto registry + Shor simulator path: `lab/lib/crypto.py`
+- Runtime artifact collection and parsing: `lab/lib/evidence.py`
+- MITM strategy transforms: `lab/lib/mitm.py`
+
+Design intent:
+- Keep policy + sequencing in one script (`09_*`).
+- Keep mechanisms in small focused modules (`lab/lib/*`).
+- Keep evidence parsing independent from crypto simulation.
 
 ---
 
@@ -19,7 +34,13 @@ Follow these steps in order.
 ### 1) Build the image (host)
 
 ```bash
-docker build -f docker/Dockerfile -t pqc-lab-min .
+docker build -f docker/Dockerfile --build-arg LIBRESWAN_VERSION=5.3 -t pqc-lab-min .
+```
+
+Quick verify after container starts:
+
+```bash
+docker exec pqc-lab bash -lc 'ipsec --version'
 ```
 
 ### 2) Start one persistent lab container (host)
@@ -283,7 +304,7 @@ Artifacts are written under:
 - `/lab/lab/data/proof-runs/<timestamp>/baseline/<run-id>/`
 - `/lab/lab/data/proof-runs/<timestamp>/downgrade/<run-id>/`
 
-This gate is intended for maintainer-level review and prevents claiming downgrade success without runtime PQ evidence.
+This gate is intended for review and prevents claiming downgrade success without runtime PQ evidence.
 
 ---
 
@@ -292,3 +313,4 @@ This gate is intended for maintainer-level review and prevents claiming downgrad
 - This is an educational toy model.
 - Event logs are appended to `/lab/lab/data/events.log` inside the running container.
 - For packet-drop strategy, container must include `iptables` and run with `--privileged`.
+- This workshop simulates downgrade pathways and observability around hybrid IKE/IPsec negotiation; it does not claim practical cryptanalysis of production PQC

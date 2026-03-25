@@ -23,8 +23,10 @@ def run(cmd: list[str], env: dict[str, str] | None = None) -> tuple[int, str]:
 def newest_run(dir_path: Path) -> Path | None:
     if not dir_path.exists():
         return None
-    runs = sorted([p for p in dir_path.iterdir() if p.is_dir()])
-    return runs[-1] if runs else None
+    runs = [p for p in dir_path.iterdir() if p.is_dir()]
+    if not runs:
+        return None
+    return max(runs, key=lambda p: p.stat().st_mtime)
 
 
 def read_text(path: Path) -> str:
@@ -34,7 +36,7 @@ def read_text(path: Path) -> str:
 
 
 def has_pq_tokens(text: str) -> bool:
-    return bool(re.search(r"\b(mlkem\d+|kyber\d+|pqc)\b", text, flags=re.IGNORECASE))
+    return bool(re.search(r"\b(mlkem\d+|kyber\d+|ppk|pqc)\b", text, flags=re.IGNORECASE))
 
 
 def extract_selection(run_dir: Path) -> str:
@@ -52,9 +54,13 @@ def baseline_has_real_pq(run_dir: Path) -> bool:
     up_b = read_text(run_dir / "ipsec_up_bob.txt")
     mode_a = read_text(run_dir / "ipsec_runtime_mode_alice.txt")
     mode_b = read_text(run_dir / "ipsec_runtime_mode_bob.txt")
+    ppk_evidence = read_text(run_dir / "ppk_evidence.txt").strip().lower()
 
     if "classical-fallback" in (mode_a + mode_b).lower():
         return False
+
+    if ppk_evidence == "ppk-auth-used":
+        return True
 
     combined = "\n".join([selection, kex, up_a, up_b])
     return has_pq_tokens(combined)
