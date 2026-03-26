@@ -65,25 +65,15 @@ register_weak_algo(WeakAlgorithmConfig(
 ))
 
 
-# === XOR with phi(21)=12 (N=3*7) ===
-def xor_encrypt_phi21(message: str, key: int) -> list[int]:
-    return [b ^ key for b in message.encode("utf-8")]
-
-
 register_weak_algo(WeakAlgorithmConfig(
     name="xor-phi21", n=21, p=3, q=7, phi=12,
-    encrypt_fn=xor_encrypt_phi21, decrypt_fn=xor_decrypt, kex_required="dh14",
+    encrypt_fn=xor_encrypt, decrypt_fn=xor_decrypt, kex_required="dh14",
 ))
-
-
-# === XOR with phi(35)=24 (N=5*7) ===
-def xor_encrypt_phi35(message: str, key: int) -> list[int]:
-    return [b ^ key for b in message.encode("utf-8")]
 
 
 register_weak_algo(WeakAlgorithmConfig(
     name="xor-phi35", n=35, p=5, q=7, phi=24,
-    encrypt_fn=xor_encrypt_phi35, decrypt_fn=xor_decrypt, kex_required="dh14",
+    encrypt_fn=xor_encrypt, decrypt_fn=xor_decrypt, kex_required="dh14",
 ))
 
 

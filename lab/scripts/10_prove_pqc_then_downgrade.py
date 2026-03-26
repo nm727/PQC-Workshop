@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -12,12 +11,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLOW = REPO_ROOT / "lab/scripts/09_quantum_mitm_flow.py"
 TOPO = REPO_ROOT / "lab/scripts/start_topology.sh"
-
-
-def run(cmd: list[str], env: dict[str, str] | None = None) -> tuple[int, str]:
-    proc = subprocess.run(cmd, capture_output=True, text=True, env=env)
-    out = (proc.stdout or "") + (proc.stderr or "")
-    return proc.returncode, out
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib.network import run_cmd_text
 
 
 def newest_run(dir_path: Path) -> Path | None:
@@ -29,32 +24,34 @@ def newest_run(dir_path: Path) -> Path | None:
     return max(runs, key=lambda p: p.stat().st_mtime)
 
 
-def read_text(path: Path) -> str:
-    if not path.exists():
-        return ""
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
 def has_pq_tokens(text: str) -> bool:
     return bool(re.search(r"\b(mlkem\d+|kyber\d+|ppk|pqc)\b", text, flags=re.IGNORECASE))
 
 
 def extract_selection(run_dir: Path) -> str:
-    return read_text(run_dir / "protocol_selection.txt").strip()
+    p = run_dir / "protocol_selection.txt"
+    return p.read_text(encoding="utf-8", errors="replace").strip() if p.exists() else ""
 
 
 def extract_kex(run_dir: Path) -> str:
-    return read_text(run_dir / "kex_tokens.txt").strip()
+    p = run_dir / "kex_tokens.txt"
+    return p.read_text(encoding="utf-8", errors="replace").strip() if p.exists() else ""
 
 
 def baseline_has_real_pq(run_dir: Path) -> bool:
     selection = extract_selection(run_dir)
     kex = extract_kex(run_dir)
-    up_a = read_text(run_dir / "ipsec_up_alice.txt")
-    up_b = read_text(run_dir / "ipsec_up_bob.txt")
-    mode_a = read_text(run_dir / "ipsec_runtime_mode_alice.txt")
-    mode_b = read_text(run_dir / "ipsec_runtime_mode_bob.txt")
-    ppk_evidence = read_text(run_dir / "ppk_evidence.txt").strip().lower()
+    p_up_a = run_dir / "ipsec_up_alice.txt"
+    p_up_b = run_dir / "ipsec_up_bob.txt"
+    p_mode_a = run_dir / "ipsec_runtime_mode_alice.txt"
+    p_mode_b = run_dir / "ipsec_runtime_mode_bob.txt"
+    p_ppk = run_dir / "ppk_evidence.txt"
+
+    up_a = p_up_a.read_text(encoding="utf-8", errors="replace") if p_up_a.exists() else ""
+    up_b = p_up_b.read_text(encoding="utf-8", errors="replace") if p_up_b.exists() else ""
+    mode_a = p_mode_a.read_text(encoding="utf-8", errors="replace") if p_mode_a.exists() else ""
+    mode_b = p_mode_b.read_text(encoding="utf-8", errors="replace") if p_mode_b.exists() else ""
+    ppk_evidence = p_ppk.read_text(encoding="utf-8", errors="replace").strip().lower() if p_ppk.exists() else ""
 
     if "classical-fallback" in (mode_a + mode_b).lower():
         return False
@@ -82,9 +79,9 @@ def main() -> int:
     env = os.environ.copy()
     env["TOPOLOGY_MODE"] = "mitm"
 
-    code, out = run(["bash", str(TOPO)], env=env)
+    ok, out = run_cmd_text(["bash", str(TOPO)], timeout=90, env=env)
     print(out, end="")
-    if code != 0:
+    if not ok:
         print("[PROOF] FAIL: topology setup failed")
         return 10
 
@@ -98,9 +95,9 @@ def main() -> int:
         "--message", args.message,
         "--evidence-dir", str(baseline_dir),
     ]
-    code, out = run(base_cmd, env=env)
+    ok, out = run_cmd_text(base_cmd, timeout=300, env=env)
     print(out, end="")
-    if code != 0:
+    if not ok:
         print("[PROOF] FAIL: baseline run failed")
         return 11
 
@@ -127,9 +124,9 @@ def main() -> int:
         "--message", args.message,
         "--evidence-dir", str(downgrade_dir),
     ]
-    code, out = run(down_cmd, env=env)
+    ok, out = run_cmd_text(down_cmd, timeout=300, env=env)
     print(out, end="")
-    if code != 0:
+    if not ok:
         print("[PROOF] FAIL: downgrade run failed")
         return 13
 

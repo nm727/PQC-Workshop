@@ -8,6 +8,7 @@ import time
 import re
 from pathlib import Path
 from typing import Callable
+from typing import Mapping
 
 
 def ns_exists(name: str) -> bool:
@@ -19,10 +20,10 @@ def ns_exists(name: str) -> bool:
         return False
 
 
-def run_cmd_text(cmd: list[str], timeout: int = 5) -> tuple[bool, str]:
+def run_cmd_text(cmd: list[str], timeout: int = 5, env: Mapping[str, str] | None = None) -> tuple[bool, str]:
     """Run a command and return (success, output_text)."""
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env)
         output = (result.stdout or result.stderr or "").strip()
         return result.returncode == 0, output
     except Exception as exc:
@@ -96,21 +97,18 @@ def send_ciphertext_from_alice(
 ) -> None:
     """Send UDP packets with ciphertext payload from Alice namespace."""
     payload_base = payload_override if payload_override is not None else ("CT:" + ",".join(str(x) for x in ciphertext))
-    code = (
-        "import socket,time; "
-        f"s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); "
-        f"base={payload_base!r}; "
-        f"count={packet_count}; "
-        f"interval={packet_interval}; "
-        f"dst=({bob_ip!r}, {port}); "
-        "\nfor i in range(count):\n"
-        "    payload = (base + f'|seq={i}') if count > 1 else base\n"
-        "    s.sendto(payload.encode('utf-8'), dst)\n"
-        "    if i < count-1:\n"
-        "        time.sleep(interval)\n"
-        "s.close()"
-    )
-    subprocess.run(["ip", "netns", "exec", alice_ns, "python3", "-c", code], check=True)
+    repo_root = Path(__file__).resolve().parents[2]
+    sender_script = repo_root / "lab" / "scripts" / "05_send_packets.py"
+    cmd = [
+        "ip", "netns", "exec", alice_ns,
+        "python3", str(sender_script),
+        "--dst", bob_ip,
+        "--port", str(port),
+        "--count", str(max(1, packet_count)),
+        "--interval", str(max(0.0, packet_interval)),
+        "--payload", payload_base,
+    ]
+    subprocess.run(cmd, check=True)
 
 
 def parse_tcpdump_detailed(tcpdump_output: str) -> dict:
@@ -199,7 +197,7 @@ def parse_tcpdump_detailed(tcpdump_output: str) -> dict:
 
 
 def capture_ciphertext_from_eve(
-    eve_ns: str, eve_if: str, port: int, timeout_sec: int, trigger_send: Callable | None = None
+    eve_ns: str, eve_if: str, port: int, timeout_sec: int, trigger_send: Callable[[], None] | None = None
 ) -> tuple[list[int] | None, dict]:
     """
     Capture UDP packets via tcpdump in Eve's namespace.

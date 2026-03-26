@@ -1,6 +1,5 @@
 """Evidence collection and parsing from runtime artifacts."""
 
-import subprocess
 from pathlib import Path
 from .network import run_cmd_text
 from .logging import write_text
@@ -15,88 +14,99 @@ def new_run_artifact_dir(base_dir: str) -> Path:
     return run_dir
 
 
+def _collect_ns_artifact(
+    run_dir: Path,
+    ns: str,
+    file_template: str,
+    cmd: list[str],
+    timeout: int = 8,
+) -> None:
+    """Run namespaced command and persist best-effort output to artifact file."""
+    ok, out = run_cmd_text(cmd, timeout=timeout)
+    write_text(run_dir / file_template.format(ns=ns), out if out else f"<no output> (ok={ok})")
+
+
 def collect_runtime_evidence(run_dir: Path, eve_ns: str, eve_if: str, namespaces: list[str]) -> None:
     """Collect runtime artifacts from namespaces (best-effort)."""
     for ns in namespaces:
-        ok, out = run_cmd_text(["ip", "netns", "exec", ns, "ipsec", "status"], timeout=8)
-        write_text(run_dir / f"ipsec_status_{ns}.txt", out if out else f"<no output> (ok={ok})")
+        commands: list[tuple[str, list[str]]] = [
+            (
+                "ipsec_status_{ns}.txt",
+                ["ip", "netns", "exec", ns, "ipsec", "status"],
+            ),
+            (
+                "ipsec_auto_status_{ns}.txt",
+                ["ip", "netns", "exec", ns, "ipsec", "auto", "--status"],
+            ),
+            (
+                "ipsec_auto_status_socket_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"ctl='/run/pluto-{ns}/pluto.ctl'; "
+                    "if [ -S \"$ctl\" ]; then ipsec auto --ctlsocket \"$ctl\" --status; "
+                    "else echo '<missing namespace control socket>'; fi",
+                ],
+            ),
+            (
+                "pluto_log_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    "test -f /var/log/pluto.log && tail -n 300 /var/log/pluto.log || true",
+                ],
+            ),
+            (
+                "pluto_out_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/pluto_{ns}.out && tail -n 300 /tmp/pluto_{ns}.out || true",
+                ],
+            ),
+            (
+                "ipsec_up_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/ipsec_up_{ns}.txt && cat /tmp/ipsec_up_{ns}.txt || true",
+                ],
+            ),
+            (
+                "ipsec_add_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/ipsec_add_{ns}.txt && cat /tmp/ipsec_add_{ns}.txt || true",
+                ],
+            ),
+            (
+                "ipsec_add_first_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/ipsec_add_first_{ns}.txt && cat /tmp/ipsec_add_first_{ns}.txt || true",
+                ],
+            ),
+            (
+                "whack_status_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/whack_status_{ns}.txt && cat /tmp/whack_status_{ns}.txt || true",
+                ],
+            ),
+            (
+                "ns_ipsec_conf_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/ipsec_{ns}.conf && cat /tmp/ipsec_{ns}.conf || true",
+                ],
+            ),
+            (
+                "ipsec_runtime_mode_{ns}.txt",
+                [
+                    "ip", "netns", "exec", ns, "sh", "-lc",
+                    f"test -f /tmp/ipsec_runtime_mode_{ns}.txt && cat /tmp/ipsec_runtime_mode_{ns}.txt || true",
+                ],
+            ),
+        ]
 
-        ok_auto, out_auto = run_cmd_text(
-            ["ip", "netns", "exec", ns, "ipsec", "auto", "--status"], timeout=8,
-        )
-        write_text(run_dir / f"ipsec_auto_status_{ns}.txt", out_auto if out_auto else f"<no output> (ok={ok_auto})")
-
-        ok_auto_ns, out_auto_ns = run_cmd_text(
-            [
-                "ip", "netns", "exec", ns, "sh", "-lc",
-                f"ctl='/run/pluto-{ns}/pluto.ctl'; "
-                "if [ -S \"$ctl\" ]; then ipsec auto --ctlsocket \"$ctl\" --status; "
-                "else echo '<missing namespace control socket>'; fi",
-            ],
-            timeout=8,
-        )
-        write_text(run_dir / f"ipsec_auto_status_socket_{ns}.txt",
-                   out_auto_ns if out_auto_ns else f"<no output> (ok={ok_auto_ns})")
-
-        ok_log, out_log = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             "test -f /var/log/pluto.log && tail -n 300 /var/log/pluto.log || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"pluto_log_{ns}.txt", out_log if out_log else f"<no output> (ok={ok_log})")
-
-        ok_pluto_out, out_pluto_out = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/pluto_{ns}.out && tail -n 300 /tmp/pluto_{ns}.out || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"pluto_out_{ns}.txt",
-                   out_pluto_out if out_pluto_out else f"<no output> (ok={ok_pluto_out})")
-
-        ok_up, out_up = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/ipsec_up_{ns}.txt && cat /tmp/ipsec_up_{ns}.txt || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"ipsec_up_{ns}.txt", out_up if out_up else f"<no output> (ok={ok_up})")
-
-        ok_add, out_add = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/ipsec_add_{ns}.txt && cat /tmp/ipsec_add_{ns}.txt || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"ipsec_add_{ns}.txt", out_add if out_add else f"<no output> (ok={ok_add})")
-
-        ok_add_first, out_add_first = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/ipsec_add_first_{ns}.txt && cat /tmp/ipsec_add_first_{ns}.txt || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"ipsec_add_first_{ns}.txt",
-                   out_add_first if out_add_first else f"<no output> (ok={ok_add_first})")
-
-        ok_whack, out_whack = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/whack_status_{ns}.txt && cat /tmp/whack_status_{ns}.txt || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"whack_status_{ns}.txt", out_whack if out_whack else f"<no output> (ok={ok_whack})")
-
-        ok_ns_conf, out_ns_conf = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/ipsec_{ns}.conf && cat /tmp/ipsec_{ns}.conf || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"ns_ipsec_conf_{ns}.txt",
-                   out_ns_conf if out_ns_conf else f"<no output> (ok={ok_ns_conf})")
-
-        ok_mode, out_mode = run_cmd_text(
-            ["ip", "netns", "exec", ns, "sh", "-lc",
-             f"test -f /tmp/ipsec_runtime_mode_{ns}.txt && cat /tmp/ipsec_runtime_mode_{ns}.txt || true"],
-            timeout=8,
-        )
-        write_text(run_dir / f"ipsec_runtime_mode_{ns}.txt",
-                   out_mode if out_mode else f"<no output> (ok={ok_mode})")
+        for file_template, cmd in commands:
+            _collect_ns_artifact(run_dir, ns, file_template, cmd, timeout=8)
 
     # IKE ports capture from Eve perspective
     ok_tcp, out_tcp = run_cmd_text(

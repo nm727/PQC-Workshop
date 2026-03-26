@@ -227,7 +227,6 @@ python3 lab/scripts/09_quantum_mitm_flow.py \
   --no-live-capture 2>&1 | grep -E '^\[(VIEW|NEGOTIATION|FLOW|INTERCEPT|QUANTUM|SUMMARY)\]'
 ```
 
-Note: avoid `head -20` if you want all 5 phases; it truncates output.
 
 ### Show only negotiation lines
 

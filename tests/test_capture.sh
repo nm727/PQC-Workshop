@@ -6,14 +6,26 @@ cd "$ROOT_DIR"
 
 TOPOLOGY_MODE=mitm bash lab/scripts/start_topology.sh > /dev/null 2>&1
 
-# Send a test packet in background so tcpdump has traffic to capture
+# Ensure deterministic plaintext UDP capture for this test.
+# If Libreswan is already running from prior steps, traffic may be ESP-encapsulated
+# and won't match `udp port 500` / visible `CT:` payload assertions.
+for ns in alice bob eve; do
+  ip netns exec "$ns" sh -lc 'pkill -x pluto >/dev/null 2>&1 || true; ip xfrm state flush 2>/dev/null || true; ip xfrm policy flush 2>/dev/null || true'
+done
+
+# Send multiple test packets in background to avoid race with tcpdump startup
 (
-  sleep 0.5
-  ip netns exec alice python3 -c 'import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"CT:100,109,100,100,103", ("10.0.2.2", 500))'
+  sleep 1.5
+  ip netns exec alice python3 /lab/lab/scripts/05_send_packets.py \
+    --dst 10.0.2.2 \
+    --port 500 \
+    --count 8 \
+    --interval 0.2 \
+    --payload "CT:100,109,100,100,103" >/dev/null 2>&1
 ) &
 
 echo "=== Starting tcpdump ==="
-cap_out=$(timeout 2 ip netns exec eve tcpdump -X -n -i veth-eve-a udp port 500 2>&1 || true)
+cap_out=$(timeout 7 ip netns exec eve tcpdump -X -n -l -U -i veth-eve-a udp port 500 -c 3 2>&1 || true)
 echo "$cap_out"
 if echo "$cap_out" | grep -q "mutually exclusive"; then
   echo "[FAIL] tcpdump flag conflict detected"
